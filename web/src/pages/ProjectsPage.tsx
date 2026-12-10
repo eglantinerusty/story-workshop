@@ -19,6 +19,16 @@ export function ProjectsPage() {
     api.get<Project[]>('/projects').then(setProjects).catch((e) => toast(e.message, 'error'));
   }, [toast]);
 
+  // В настольной версии перед первым проектом выбираем папку для данных; отказ — остаёмся на главном экране
+  const createProject = async () => {
+    const sw = window.storyworkshop;
+    if (sw && !(await sw.isDataFolderSet())) {
+      const r = await sw.chooseDataFolder();
+      if (!r?.ok) return;
+    }
+    setCreating(true);
+  };
+
   return (
     <div className="page-plain">
       <header className="topbar">
@@ -31,12 +41,12 @@ export function ProjectsPage() {
       <main className="projects">
         <div className="projects-head">
           <h1>Проекты</h1>
-          <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> Новый проект</button>
+          <button className="btn btn-primary" onClick={createProject}><Icon name="plus" /> Новый проект</button>
         </div>
         {projects === null ? <p className="muted">Загрузка…</p> : projects.length === 0 ? (
           <div className="empty">
             <p>Пока нет ни одного проекта.</p>
-            <button className="btn btn-primary" onClick={() => setCreating(true)}>Создать первый проект</button>
+            <button className="btn btn-primary" onClick={createProject}>Создать первый проект</button>
           </div>
         ) : (
           <div className="project-grid">

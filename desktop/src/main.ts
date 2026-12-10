@@ -1,7 +1,8 @@
-import { app, BrowserWindow, Menu, dialog, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, shell, utilityProcess } from 'electron';
 import type { MenuItemConstructorOptions, UtilityProcess } from 'electron';
 import { createServer } from 'node:net';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const APP_NAME = 'Сюжетная мастерская';
@@ -22,21 +23,14 @@ function readDataDirSetting(): string | null {
   }
 }
 
-let dataDir = path.join(baseDir, 'data');
+// Папка данных выбирается пользователем при создании первого проекта
+// («Файл → Перенести данные…» — в любой момент). Пока она не выбрана,
+// сервер работает во временной папке: в %AppData% ничего не создаём.
+const tempDataRoot = path.join(os.tmpdir(), 'story-workshop-first-run');
 const customDataDir = readDataDirSetting();
-if (customDataDir) dataDir = path.join(customDataDir, 'data');
-
-// Первый запуск: папка данных ещё не выбрана — показываем диалог выбора
-async function pickFirstRunFolder(): Promise<string | null> {
-  const picked = await dialog.showOpenDialog({
-    title: 'Добро пожаловать в Сюжетную мастерскую',
-    message: 'Выберите папку, где будут храниться ваши проекты. Данные будут лежать в подпапке data внутри неё.',
-    buttonLabel: 'Выбрать папку',
-    properties: ['openDirectory', 'createDirectory'],
-  });
-  if (picked.canceled || !picked.filePaths[0]) return null;
-  return picked.filePaths[0];
-}
+let dataDir = customDataDir ? path.join(customDataDir, 'data') : path.join(tempDataRoot, 'data');
+const usingTempData = () => !readDataDirSetting();
+let currentPort = 0;
 const logFile = path.join(baseDir, 'log.txt');
 const appDist = () => (isDev ? path.join(app.getAppPath(), 'app-dist') : path.join(process.resourcesPath, 'app-dist'));
 
@@ -136,18 +130,79 @@ async function moveData(win: BrowserWindow): Promise<void> {
   });
 
   if (!reuseExisting) {
-    try {
-      await fs.promises.cp(dataDir, targetData, { recursive: true });
-      try { fs.renameSync(dataDir, `${dataDir}.backup`); } catch { /* занято — копия останется и на старом месте */ }
-    } catch (e) {
-      dialog.showErrorBox(APP_NAME, `Не удалось перенести данные: ${(e as Error).message}\n\nДанные остались на прежнем месте, приложение закроется. При следующем запуске оно будет работать как раньше.`);
-      app.exit(1);
-      return;
+    if (usingTempData()) {
+      // Папка ещё не выбрана и в временной папке ничего ценного нет — просто создаём новую
+      fs.mkdirSync(targetData, { recursive: true });
+    } else {
+      try {
+        await fs.promises.cp(dataDir, targetData, { recursive: true });
+        try { fs.renameSync(dataDir, `${dataDir}.backup`); } catch { /* занято — копия останется и на старом месте */ }
+      } catch (e) {
+        dialog.showErrorBox(APP_NAME, `Не удалось перенести данные: ${(e as Error).message}\n\nДанные остались на прежнем месте, приложение закроется. При следующем запуске оно будет работать как раньше.`);
+        app.exit(1);
+        return;
+      }
     }
   }
   fs.writeFileSync(settingsPath, JSON.stringify({ dataDir: chosenDir }, null, 2));
   app.relaunch();
   app.exit(0);
+}
+
+// Вызовы из интерфейса (desktop/src/preload.cjs)
+function registerIpc(): void {
+  ipcMain.handle('is-data-folder-set', () => !!readDataDirSetting());
+
+  ipcMain.handle('choose-data-folder', async () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win) return { ok: false };
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Папка для проектов',
+      message: 'Выберите папку, где будут храниться ваши проекты. Данные будут лежать в подпапке data внутри неё.',
+      buttonLabel: 'Выбрать папку',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return { ok: false };
+    const chosenDir = picked.filePaths[0];
+    const targetData = path.join(chosenDir, 'data');
+    if (path.resolve(targetData) === path.resolve(dataDir)) return { ok: true };
+
+    // Данные версий до 1.2 жили в %AppData% — предлагаем перенести в выбранную папку
+    const legacy = path.join(baseDir, 'data');
+    let copyLegacy = false;
+    if (path.resolve(legacy) !== path.resolve(targetData) && fs.existsSync(legacy) && fs.readdirSync(legacy).length > 0) {
+      const m = await dialog.showMessageBox(win, {
+        type: 'question',
+        message: 'Найдены данные прошлой версии',
+        detail: `Скопировать их в выбранную папку?\n\n${chosenDir}\n\nСтарая копия останется в ${baseDir} — её можно удалить позже.`,
+        buttons: ['Скопировать', 'Нет'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      copyLegacy = m.response === 0;
+    }
+
+    // Останавливаем сервер, переключаем папку, запускаем снова на том же порту
+    quitting = true;
+    await new Promise<void>((resolve) => {
+      if (!server) return resolve();
+      server.once('exit', () => resolve());
+      server.kill();
+      setTimeout(resolve, 3000);
+    });
+    fs.writeFileSync(settingsPath, JSON.stringify({ dataDir: chosenDir }, null, 2));
+    dataDir = targetData;
+    fs.mkdirSync(dataDir, { recursive: true });
+    if (copyLegacy) await fs.promises.cp(legacy, dataDir, { recursive: true });
+    quitting = false;
+    server = startServer(currentPort);
+    await waitReady(currentPort);
+    return { ok: true };
+  });
+
+  ipcMain.on('theme-changed', (_e, t: unknown) => {
+    nativeTheme.themeSource = t === 'dark' ? 'dark' : t === 'light' ? 'light' : 'system';
+  });
 }
 
 function buildMenu(): void {
@@ -206,9 +261,9 @@ function createWindow(port: number): void {
     minWidth: 480,
     minHeight: 480,
     title: APP_NAME,
-    backgroundColor: '#f4ecd8',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1c19' : '#f4ecd8',
     show: false,
-    webPreferences: { sandbox: true },
+    webPreferences: { sandbox: true, preload: path.join(appDist(), 'preload.cjs') },
   });
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -233,29 +288,8 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     try {
       if (!customDataDir) {
-        // Первый запуск: сразу предлагаем выбрать папку, данные в %AppData% не создаём
-        const chosen = await pickFirstRunFolder();
-        if (!chosen) {
-          dialog.showErrorBox(APP_NAME, 'Папка для данных не выбрана, приложение закроется.');
-          app.quit();
-          return;
-        }
-        fs.mkdirSync(baseDir, { recursive: true });
-        fs.writeFileSync(settingsPath, JSON.stringify({ dataDir: chosen }, null, 2));
-        dataDir = path.join(chosen, 'data');
-        // Данные версии 1.1.0 могли остаться в стандартной папке — предлагаем перенести
-        const legacy = path.join(baseDir, 'data');
-        if (path.resolve(legacy) !== path.resolve(dataDir) && fs.existsSync(legacy) && fs.readdirSync(legacy).length > 0) {
-          const m = await dialog.showMessageBox({
-            type: 'question',
-            message: 'Найдены данные прошлой версии',
-            detail: `Скопировать их в выбранную папку?\n\n${chosen}\n\nСтарая копия останется в ${baseDir} — её можно удалить позже.`,
-            buttons: ['Скопировать', 'Нет'],
-            defaultId: 0,
-            cancelId: 1,
-          });
-          if (m.response === 0) await fs.promises.cp(legacy, dataDir, { recursive: true });
-        }
+        // Временная папка одноразовая: пересоздаём при каждом запуске без выбранной папки
+        fs.rmSync(tempDataRoot, { recursive: true, force: true });
       }
       try {
         fs.mkdirSync(dataDir, { recursive: true });
@@ -265,10 +299,12 @@ if (!gotLock) {
         return;
       }
       const port = process.env.STORY_PORT ? Number(process.env.STORY_PORT) : await freePort();
+      currentPort = port;
       server = startServer(port);
       await waitReady(port);
       app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: app.getVersion() });
       buildMenu();
+      registerIpc();
       createWindow(port);
       console.log(`Сюжетная мастерская: http://127.0.0.1:${port}  (данные: ${dataDir})`);
     } catch (e) {

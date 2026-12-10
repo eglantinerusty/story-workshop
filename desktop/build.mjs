@@ -23,4 +23,5 @@ rmSync(appDist, { recursive: true, force: true });
 mkdirSync(appDist, { recursive: true });
 cpSync(path.join(here, '../dist/server.mjs'), path.join(appDist, 'server.mjs'));
 cpSync(path.join(here, '../dist/public'), path.join(appDist, 'public'), { recursive: true });
+cpSync(path.join(here, 'src/preload.cjs'), path.join(appDist, 'preload.cjs'));
 console.log('app-dist готов');

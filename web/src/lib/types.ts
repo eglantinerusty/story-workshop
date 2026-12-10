@@ -132,4 +132,15 @@ export type BCard = {
 export type BEdge = { id: string; from: string; to: string; label: string; color: string | null; dashed: boolean; arrow: Arrow; bend: number | null; updatedAt: string; updatedBy: number | null };
 export type BoardData = { board: Board; cards: BCard[]; edges: BEdge[] };
 export type ProjectEvent = TEvent & { timelineName: string };
+
+// Мост в Electron-обёртку (desktop/src/preload.cjs); в обычном браузере его нет
+declare global {
+  interface Window {
+    storyworkshop?: {
+      isDataFolderSet(): Promise<boolean>;
+      chooseDataFolder(): Promise<{ ok: boolean }>;
+      setTheme(theme: 'light' | 'dark'): void;
+    };
+  }
+}
 export type BoardHit = { id: string; title: string; start: number | null; duration: number | null; boardId: string; boardName: string; snippet: Snip };

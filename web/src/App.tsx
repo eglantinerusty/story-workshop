@@ -30,6 +30,10 @@ export function useTheme(): [Theme, () => void] {
     const t = document.documentElement.dataset.theme as Theme | undefined;
     return t ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   });
+  // Сообщаем Electron-обёртке тему — чтобы затемнились рамка окна и меню
+  useEffect(() => {
+    window.storyworkshop?.setTheme(theme);
+  }, [theme]);
   const toggle = useCallback(() => {
     setTheme((t) => {
       const next = t === 'light' ? 'dark' : 'light';
