@@ -10,7 +10,30 @@ const isDev = !app.isPackaged;
 // Данные пользователя: в установленном приложении — %AppData%/Сюжетная мастерская,
 // при разработке — папка dev-data рядом с исходниками
 const baseDir = isDev ? path.join(app.getAppPath(), 'dev-data') : path.join(app.getPath('appData'), APP_NAME);
-const dataDir = path.join(baseDir, 'data');
+const settingsPath = path.join(baseDir, 'settings.json');
+
+// Папку данных пользователь может сменить («Файл → Перенести данные…»), выбор — в settings.json
+function readDataDirSetting(): string | null {
+  try {
+    const s = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    return typeof s?.dataDir === 'string' && s.dataDir.trim() ? s.dataDir : null;
+  } catch {
+    return null;
+  }
+}
+
+let dataDir = path.join(baseDir, 'data');
+const customDataDir = readDataDirSetting();
+if (customDataDir) {
+  // Данные лежат в подпапке data выбранной папки (см. moveData)
+  const customRoot = path.join(customDataDir, 'data');
+  try {
+    fs.mkdirSync(customRoot, { recursive: true });
+    dataDir = customRoot;
+  } catch {
+    dialog.showErrorBox(APP_NAME, `Не удалось открыть папку данных:\n${customDataDir}\n\nБудет использована стандартная папка.`);
+  }
+}
 const logFile = path.join(baseDir, 'log.txt');
 const appDist = () => (isDev ? path.join(app.getAppPath(), 'app-dist') : path.join(process.resourcesPath, 'app-dist'));
 
@@ -73,6 +96,57 @@ async function waitReady(port: number): Promise<void> {
   throw new Error('сервер не запустился');
 }
 
+async function moveData(win: BrowserWindow): Promise<void> {
+  const picked = await dialog.showOpenDialog(win, {
+    title: 'Перенести данные',
+    message: 'Выберите папку, где будут храниться проекты',
+    buttonLabel: 'Выбрать',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (picked.canceled || !picked.filePaths[0]) return;
+  const chosenDir = picked.filePaths[0];
+  const targetData = path.join(chosenDir, 'data');
+  if (path.resolve(targetData) === path.resolve(dataDir)) return;
+
+  // В папке уже есть данные — переключаемся на них без копирования (так же можно вернуться назад)
+  const reuseExisting = fs.existsSync(targetData) && fs.readdirSync(targetData).length > 0;
+  const detail = reuseExisting
+    ? `В выбранной папке уже есть данные. Приложение начнёт работать с ними, текущие данные останутся на прежнем месте.\n\nПапка: ${chosenDir}`
+    : `Проекты будут храниться в:\n${chosenDir}\n\nТекущие данные будут скопированы, прежняя копия останется в:\n${baseDir}\n\nПриложение перезапустится автоматически.`;
+  const confirm = await dialog.showMessageBox(win, {
+    type: 'question',
+    message: 'Перенести данные?',
+    detail,
+    buttons: ['Продолжить', 'Отмена'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (confirm.response !== 0) return;
+
+  // Останавливаем сервер, чтобы файлы не были заняты
+  quitting = true;
+  await new Promise<void>((resolve) => {
+    if (!server) return resolve();
+    server.once('exit', () => resolve());
+    server.kill();
+    setTimeout(resolve, 3000);
+  });
+
+  if (!reuseExisting) {
+    try {
+      await fs.promises.cp(dataDir, targetData, { recursive: true });
+      try { fs.renameSync(dataDir, `${dataDir}.backup`); } catch { /* занято — копия останется и на старом месте */ }
+    } catch (e) {
+      dialog.showErrorBox(APP_NAME, `Не удалось перенести данные: ${(e as Error).message}\n\nДанные остались на прежнем месте, приложение закроется. При следующем запуске оно будет работать как раньше.`);
+      app.exit(1);
+      return;
+    }
+  }
+  fs.writeFileSync(settingsPath, JSON.stringify({ dataDir: chosenDir }, null, 2));
+  app.relaunch();
+  app.exit(0);
+}
+
 function buildMenu(): void {
   const devTools: MenuItemConstructorOptions[] = isDev
     ? [{ label: 'Инструменты разработчика', role: 'toggleDevTools' }, { type: 'separator' }]
@@ -82,6 +156,13 @@ function buildMenu(): void {
       label: 'Файл',
       submenu: [
         { label: 'Открыть папку данных', click: () => void shell.openPath(dataDir) },
+        {
+          label: 'Перенести данные в другую папку…',
+          click: () => {
+            const win = BrowserWindow.getAllWindows()[0];
+            if (win) void moveData(win);
+          },
+        },
         { type: 'separator' },
         { label: 'Выход', role: 'quit' },
       ],
