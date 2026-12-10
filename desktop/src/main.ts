@@ -24,15 +24,18 @@ function readDataDirSetting(): string | null {
 
 let dataDir = path.join(baseDir, 'data');
 const customDataDir = readDataDirSetting();
-if (customDataDir) {
-  // Данные лежат в подпапке data выбранной папки (см. moveData)
-  const customRoot = path.join(customDataDir, 'data');
-  try {
-    fs.mkdirSync(customRoot, { recursive: true });
-    dataDir = customRoot;
-  } catch {
-    dialog.showErrorBox(APP_NAME, `Не удалось открыть папку данных:\n${customDataDir}\n\nБудет использована стандартная папка.`);
-  }
+if (customDataDir) dataDir = path.join(customDataDir, 'data');
+
+// Первый запуск: папка данных ещё не выбрана — показываем диалог выбора
+async function pickFirstRunFolder(): Promise<string | null> {
+  const picked = await dialog.showOpenDialog({
+    title: 'Добро пожаловать в Сюжетную мастерскую',
+    message: 'Выберите папку, где будут храниться ваши проекты. Данные будут лежать в подпапке data внутри неё.',
+    buttonLabel: 'Выбрать папку',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (picked.canceled || !picked.filePaths[0]) return null;
+  return picked.filePaths[0];
 }
 const logFile = path.join(baseDir, 'log.txt');
 const appDist = () => (isDev ? path.join(app.getAppPath(), 'app-dist') : path.join(process.resourcesPath, 'app-dist'));
@@ -229,8 +232,39 @@ if (!gotLock) {
   });
   app.whenReady().then(async () => {
     try {
+      if (!customDataDir) {
+        // Первый запуск: сразу предлагаем выбрать папку, данные в %AppData% не создаём
+        const chosen = await pickFirstRunFolder();
+        if (!chosen) {
+          dialog.showErrorBox(APP_NAME, 'Папка для данных не выбрана, приложение закроется.');
+          app.quit();
+          return;
+        }
+        fs.mkdirSync(baseDir, { recursive: true });
+        fs.writeFileSync(settingsPath, JSON.stringify({ dataDir: chosen }, null, 2));
+        dataDir = path.join(chosen, 'data');
+        // Данные версии 1.1.0 могли остаться в стандартной папке — предлагаем перенести
+        const legacy = path.join(baseDir, 'data');
+        if (path.resolve(legacy) !== path.resolve(dataDir) && fs.existsSync(legacy) && fs.readdirSync(legacy).length > 0) {
+          const m = await dialog.showMessageBox({
+            type: 'question',
+            message: 'Найдены данные прошлой версии',
+            detail: `Скопировать их в выбранную папку?\n\n${chosen}\n\nСтарая копия останется в ${baseDir} — её можно удалить позже.`,
+            buttons: ['Скопировать', 'Нет'],
+            defaultId: 0,
+            cancelId: 1,
+          });
+          if (m.response === 0) await fs.promises.cp(legacy, dataDir, { recursive: true });
+        }
+      }
+      try {
+        fs.mkdirSync(dataDir, { recursive: true });
+      } catch {
+        dialog.showErrorBox(APP_NAME, `Не удалось открыть папку данных:\n${dataDir}\n\nПроверьте, что диск или папка доступны, и запустите приложение снова.`);
+        app.quit();
+        return;
+      }
       const port = process.env.STORY_PORT ? Number(process.env.STORY_PORT) : await freePort();
-      fs.mkdirSync(dataDir, { recursive: true });
       server = startServer(port);
       await waitReady(port);
       app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: app.getVersion() });
