@@ -1,0 +1,26 @@
+# Зависимости и сборка
+node_modules/
+dist/
+
+# Данные (записи, база, картинки) — живут на сервере, не в git
+data/
+
+# Секреты и локальные файлы
+.env
+.env.*
+*.local.*
+accounts.local.txt
+.claude/settings.local.json
+
+# Логи и мусор систем/редакторов
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Настольное приложение (Electron)
+desktop/dist/
+desktop/app-dist/
+desktop/release/
+desktop/dev-data/

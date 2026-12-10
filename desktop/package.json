@@ -1,0 +1,41 @@
+{
+  "name": "@story/desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Сюжетная мастерская — настольная версия",
+  "author": "eglantinerusty",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "dist": "npm run build && electron-builder"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "39.8.10",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  },
+  "build": {
+    "appId": "com.github.eglantinerusty.story-workshop",
+    "productName": "Сюжетная мастерская",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["dist/main.cjs", "package.json"],
+    "extraResources": [{ "from": "app-dist", "to": "app-dist" }],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "language": "1049",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
