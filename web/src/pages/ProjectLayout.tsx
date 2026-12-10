@@ -224,7 +224,7 @@ function Sidebar() {
         'sep',
         {
           label: 'Удалить пазл', danger: true, onClick: async () => {
-            if (!(await confirm({ title: 'Удалить пазл?', text: <p>«{b.name}» будет удалён со всеми событиями и связями. Таймлайны и записи останутся. Снимок пазла сохранится в архиве на сервере.</p>, ok: 'Удалить', danger: true }))) return;
+            if (!(await confirm({ title: 'Удалить пазл?', text: <p>«{b.name}» будет удалён со всеми событиями и связями. Таймлайны и записи останутся. Снимок сохранится в корзине — пазл можно будет восстановить.</p>, ok: 'Удалить', danger: true }))) return;
             try {
               await api.del(`/boards/${b.id}`);
               await reloadBoards();
@@ -246,7 +246,7 @@ function Sidebar() {
         'sep',
         {
           label: 'Удалить схему', danger: true, onClick: async () => {
-            if (!(await confirm({ title: 'Удалить схему?', text: <p>«{d.name}» будет удалена со всеми карточками и связями. Сами записи останутся. Снимок схемы сохранится в архиве на сервере.</p>, ok: 'Удалить', danger: true }))) return;
+            if (!(await confirm({ title: 'Удалить схему?', text: <p>«{d.name}» будет удалена со всеми карточками и связями. Сами записи останутся. Снимок сохранится в корзине — схему можно будет восстановить.</p>, ok: 'Удалить', danger: true }))) return;
             try {
               await api.del(`/diagrams/${d.id}`);
               await reloadDiagrams();
@@ -268,7 +268,7 @@ function Sidebar() {
         'sep',
         {
           label: 'Удалить таймлайн', danger: true, onClick: async () => {
-            if (!(await confirm({ title: 'Удалить таймлайн?', text: <p>«{t.name}» и все его события будут удалены. Снимок сохранится в архиве на сервере.</p>, ok: 'Удалить', danger: true }))) return;
+            if (!(await confirm({ title: 'Удалить таймлайн?', text: <p>«{t.name}» и все его события будут удалены. Снимок сохранится в корзине — таймлайн можно будет восстановить.</p>, ok: 'Удалить', danger: true }))) return;
             try {
               await api.del(`/timelines/${t.id}`);
               await reloadTimelines();

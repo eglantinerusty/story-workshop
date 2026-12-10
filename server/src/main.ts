@@ -19,6 +19,7 @@ import { commentRoutes } from './routes/comments.js';
 import { exportRoutes } from './routes/export.js';
 import { diagramRoutes } from './routes/diagrams.js';
 import { boardRoutes } from './routes/boards.js';
+import { trashObjectRoutes } from './routes/trashObjects.js';
 import { reindexAll } from './search-index.js';
 
 // ---- Командная строка: управление пользователями ----
@@ -60,6 +61,7 @@ commentRoutes(app);
 exportRoutes(app);
 diagramRoutes(app);
 boardRoutes(app);
+trashObjectRoutes(app);
 
 app.setErrorHandler((err, req, reply) => {
   if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, data: err.data });

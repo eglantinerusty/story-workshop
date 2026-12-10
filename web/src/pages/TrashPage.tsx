@@ -7,22 +7,32 @@ import { Icon } from '../components/Icon';
 import { useConfirm, useToast } from '../components/ui';
 
 type TrashItem = { id: string; kind: 'folder' | 'note'; name: string; deletedAt: string; deletedBy: number; from: string; innerCount: number };
+type TrashObject = { kind: 'diagram' | 'timeline' | 'board'; kindName: string; id: string; name: string; deletedAt: string; deletedBy: string | null };
 
 export function TrashPage() {
-  const { project, reloadTree } = useProject();
+  const { project, reloadTree, reloadTimelines, reloadDiagrams, reloadBoards } = useProject();
   const userName = useUserName();
   const toast = useToast();
   const confirm = useConfirm();
   const [items, setItems] = useState<TrashItem[] | null>(null);
+  const [objects, setObjects] = useState<TrashObject[] | null>(null);
 
   const load = useCallback(() => api.get<TrashItem[]>(`/projects/${project.id}/trash`).then(setItems).catch((e) => toast(e.message, 'error')), [project.id, toast]);
-  useEffect(() => { load(); }, [load]);
+  const loadObjects = useCallback(() => api.get<TrashObject[]>(`/projects/${project.id}/trash/objects`).then(setObjects).catch((e) => toast(e.message, 'error')), [project.id, toast]);
+  useEffect(() => { load(); loadObjects(); }, [load, loadObjects]);
 
   const restore = async (it: TrashItem) => {
     try {
       await api.post(`/trash/${it.id}/restore`);
       toast(`«${it.name}» восстановлено`);
       await Promise.all([load(), reloadTree()]);
+    } catch (e) { toast((e as Error).message, 'error'); }
+  };
+  const restoreObject = async (o: TrashObject) => {
+    try {
+      await api.post(`/projects/${project.id}/trash/objects/${o.kind}/${o.id}/restore`);
+      toast(`Восстановлено: «${o.name}»`);
+      await Promise.all([loadObjects(), o.kind === 'timeline' ? reloadTimelines() : o.kind === 'diagram' ? reloadDiagrams() : reloadBoards()]);
     } catch (e) { toast((e as Error).message, 'error'); }
   };
   const purge = async (it: TrashItem) => {
@@ -57,6 +67,25 @@ export function TrashPage() {
             </li>
           ))}
         </ul>
+      )}
+      {objects !== null && objects.length > 0 && (
+        <>
+          <h2 className="trash-subhead">Схемы, таймлайны и пазлы</h2>
+          <ul className="trash-list">
+            {objects.map((o) => (
+              <li key={`${o.kind}-${o.id}`} className="trash-item">
+                <Icon name={o.kind} size={18} />
+                <div className="trash-info">
+                  <strong>{o.name}</strong>
+                  <span className="muted small">
+                    {o.kindName} · {o.deletedBy ? `удалил(а) ${o.deletedBy}, ` : ''}{o.deletedAt ? formatDate(o.deletedAt) : ''}
+                  </span>
+                </div>
+                <button className="btn btn-sm" onClick={() => restoreObject(o)}>Восстановить</button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );
