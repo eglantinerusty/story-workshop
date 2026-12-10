@@ -34,7 +34,6 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDir": true,
       "language": "1049",
       "include": "build/installer.nsh",
       "deleteAppDataOnUninstall": false
