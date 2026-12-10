@@ -1,7 +1,3 @@
-<img width="1920" height="1034" alt="2026-12-10_10-49-45" src="https://github.com/user-attachments/assets/7879f8cf-f334-458d-a55c-1af1b59bf2ce" />
-<img width="1920" height="1040" alt="2026-12-10_10-55-19" src="https://github.com/user-attachments/assets/f38f77cd-9778-4138-9dd4-92fcdb873c13" />
-<img width="1920" height="1034" alt="2026-12-10_10-55-43" src="https://github.com/user-attachments/assets/972356c4-2280-4a0c-8d09-5ec9a20b7959" />
-<img width="1920" height="1034" alt="2026-12-10_10-58-35" src="https://github.com/user-attachments/assets/edc69835-54b2-4105-86c2-57a9fcec2985" />
 # Сюжетная мастерская
 
 Настольное приложение для планирования сюжета и мира комикса, книги или игры.
@@ -21,6 +17,10 @@
 - **Картинки** — вставка в текст и галереи в полях, автоматическое сжатие.
 - **Экспорт** — проект целиком в ZIP (Markdown + картинки + архив версий + JSON), отдельные записи и папки в `.md`.
 - **Светлая и тёмная темы**.
+- <img width="1920" height="1034" alt="2026-12-10_10-49-45" src="https://github.com/user-attachments/assets/7879f8cf-f334-458d-a55c-1af1b59bf2ce" />
+<img width="1920" height="1040" alt="2026-12-10_10-55-19" src="https://github.com/user-attachments/assets/f38f77cd-9778-4138-9dd4-92fcdb873c13" />
+<img width="1920" height="1034" alt="2026-12-10_10-55-43" src="https://github.com/user-attachments/assets/972356c4-2280-4a0c-8d09-5ec9a20b7959" />
+<img width="1920" height="1034" alt="2026-12-10_10-58-35" src="https://github.com/user-attachments/assets/edc69835-54b2-4105-86c2-57a9fcec2985" />
 
 ## Установка
 
